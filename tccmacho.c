@@ -483,10 +483,19 @@ static void * add_lc(struct macho *mo, uint32_t cmd, uint32_t cmdsize)
     return lc;
 }
 
+static void set_macho_name(char *dst, const char *name)
+{
+    size_t len = strlen(name);
+    if (len > 16)
+        len = 16;
+    memcpy(dst, name, len);
+    memset(dst + len, 0, 16 - len);
+}
+
 static struct segment_command_64 * add_segment(struct macho *mo, const char *name)
 {
     struct segment_command_64 *sc = add_lc(mo, LC_SEGMENT_64, sizeof(*sc));
-    strncpy(sc->segname, name, 16);
+    set_macho_name(sc->segname, name);
     mo->seg2lc = tcc_realloc(mo->seg2lc, sizeof(*mo->seg2lc) * (mo->nseg + 1));
     mo->seg2lc[mo->nseg++] = mo->nlc - 1;
     return sc;
@@ -507,8 +516,8 @@ static int add_section(struct macho *mo, struct segment_command_64 **_seg, const
     seg = tcc_realloc(seg, sizeof(*seg) + seg->nsects * sizeof(*sec));
     sec = (struct section_64*)((char*)seg + sizeof(*seg)) + ret;
     memset(sec, 0, sizeof(*sec));
-    strncpy(sec->sectname, name, 16);
-    strncpy(sec->segname, seg->segname, 16);
+    set_macho_name(sec->sectname, name);
+    memcpy(sec->segname, seg->segname, 16);
     *_seg = seg;
     return ret;
 }
