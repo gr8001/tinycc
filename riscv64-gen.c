@@ -237,14 +237,24 @@ static int load_symofs(int r, SValue *sv, int forstore, int *new_fc)
 
 static void load_large_constant(int rr, int fc, uint32_t pi)
 {
-    if (fc < 0)
-	pi++;
-    o(0x37 | (rr << 7) | UPPER(pi)); // lui RR, up(up(fc))
-    EI(0x13, 0, rr, rr, SIGN11(pi));   // addi RR, RR, lo(up(fc))
+    uint64_t val = ((uint64_t)pi << 32) | (uint32_t)fc;
+    uint64_t hi = (val + 0x80) & ~(uint64_t)0xff;
+    int c2, c1;
+    uint64_t t, u;
+    uint32_t hp;
+
+    c2 = SIGN11((uint32_t)(hi >> 8));
+    t = hi - ((uint64_t)(int64_t)c2 << 8);
+    c1 = SIGN11((uint32_t)(t >> 20));
+    u = t - ((uint64_t)(int64_t)c1 << 20);
+    hp = (uint32_t)(u >> 32);
+
+    o(0x37 | (rr << 7) | UPPER(hp));
+    EI(0x13, 0, rr, rr, SIGN11(hp)); // addi RR, RR, lo(hp)
     EI(0x13, 1, rr, rr, 12); // slli RR, RR, 12
-    EI(0x13, 0, rr, rr, SIGN11(((unsigned)fc + (1 << 19)) >> 20)); // addi RR, RR, up(lo(fc))
+    EI(0x13, 0, rr, rr, c1); // addi RR, RR, bits 20..31
     EI(0x13, 1, rr, rr, 12); // slli RR, RR, 12
-    EI(0x13, 0, rr, rr, SIGN11(((unsigned)fc + (1 << 7)) >> 8));  // addi RR, RR, lo1(lo(fc))
+    EI(0x13, 0, rr, rr, c2); // addi RR, RR, bits 8..19
     EI(0x13, 1, rr, rr, 8); // slli RR, RR, 8
 }
 
@@ -443,6 +453,7 @@ ST_FUNC void load(int r, SValue *sv)
             }
             if (is_dbl) {
                 load_large_constant(6, (int)val, (int)(val >> 32));
+                EI(0x13, 0, 6, 6, SIGN7(fc));
             } else {
                 if (LOW_OVERFLOW(fc))
                     o(0x37 | (6 << 7) | UPPER(fc)); // lui t1, upper
